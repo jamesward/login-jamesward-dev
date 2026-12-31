@@ -27,3 +27,15 @@ source/doc tools for API questions. In Claude Code its tools are deferred: load 
 ## Exceptions to zen-of-projects
 
 - **Production service:** pushes to `main` deploy https://login.jamesward.dev, which other projects' tests (for example zio-http-mcp) use. Keep the merge policy strict; never touch Heroku config such as `JWK_RSA_PRIVATE_KEY`.
+
+## Hostile input (adversarial review, 2026-12)
+
+This is a deliberately open test server: public demo users (`pw` passwords), open Dynamic Client Registration, and
+CIMD client metadata fetched from client-supplied URLs. Keep these when changing it:
+
+- Rendered values (`username`, login error text) go through jte's HTML escaping; don't switch templates to raw output.
+- CIMD `client_id` URLs and metadata redirect URIs stay behind `ClientIdUrlValidator` / `DefaultClientMetadataValidator`.
+- Registered clients live in memory, so registrations are bounded only by the dyno's memory; nothing else persists.
+- Still open (no code change made; the owner decides): no rate limiter or abuse guard on `/oauth2/register` and
+  CIMD fetches, and `cimd.allow-loopback=true` is set in `application.properties`, so it also applies in production.
+  Details are in the private security-findings repo.
