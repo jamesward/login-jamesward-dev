@@ -6,13 +6,20 @@ import com.nimbusds.jose.jwk.source.ImmutableJWKSet
 import com.nimbusds.jose.jwk.source.JWKSource
 import com.nimbusds.jose.proc.SecurityContext
 import gg.jte.generated.precompiled.StaticTemplates
+import jakarta.servlet.Filter
+import jakarta.servlet.http.HttpServletRequest
+import org.slf4j.MDC
 import org.springaicommunity.mcp.security.authorizationserver.config.McpAuthorizationServerConfigurer.mcpAuthorizationServer
 import org.springaicommunity.mcp.security.common.url.DefaultUrlValidator
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.runApplication
 import org.springframework.context.annotation.Bean
+import org.springframework.core.Ordered
+import org.springframework.core.annotation.Order
+import org.springframework.core.env.Environment
 import org.springframework.http.MediaType
 import org.springframework.security.config.Customizer
 import org.springframework.security.config.ObjectPostProcessor
@@ -215,6 +222,26 @@ class LoginServer {
             }, Customizer.withDefaults())
 
         return http.build()
+    }
+
+    /** Without the key, Spring makes a new one at each start, and every token stops working then: on Heroku that's a mistake. */
+    @Bean
+    fun signingKeyCheck(env: Environment) = ApplicationRunner {
+        if (env.containsProperty("DYNO") && !env.containsProperty("jwk.rsa.private-key")) {
+            logger.error("JWK_RSA_PRIVATE_KEY isn't set: tokens are signed with a key that lasts until the next restart")
+        }
+    }
+
+    /**
+     * Puts Heroku's request id on each line that a request logs. It's replaced by the next request rather than removed at the end,
+     * as Tomcat logs what a handler throws after the filters are done.
+     */
+    @Bean
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    fun requestId() = Filter { request, response, chain ->
+        val id = (request as? HttpServletRequest)?.getHeader("X-Request-ID")
+        if (id == null) MDC.remove("request_id") else MDC.put("request_id", id)
+        chain.doFilter(request, response)
     }
 
     @Bean
